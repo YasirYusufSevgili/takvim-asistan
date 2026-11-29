@@ -42,7 +42,7 @@ def ders(status=Status.PLANNED):
 def make_assistant(repo, llm=None):
     llm = llm or FakeLLM()
     parser = CommitmentParser(llm, now=lambda: NOW)
-    return PromiseAssistant(repo, llm, parser), llm
+    return PromiseAssistant(repo, llm, parser, now=lambda: NOW), llm
 
 
 def test_cakisma_bulunur(repo):
@@ -108,3 +108,28 @@ def test_bos_ret_mesaji_hata_verir(repo):
     sonuc = assistant.evaluate("x")
     with pytest.raises(LLMError):
         assistant.draft_decline(sonuc.parse.commitment, sonuc.conflicts)
+
+
+def test_cakismada_bos_saat_onerileri_gelir(repo):
+    repo.add(ders())
+    assistant, _ = make_assistant(repo)
+    sonuc = assistant.evaluate("x")
+    assert sonuc.suggestions
+    for start, end in sonuc.suggestions:
+        assert not (start < ders().end and ders().start < end)
+
+
+def test_oneriler_ret_mesaji_girdisine_gun_adiyla_eklenir(repo):
+    repo.add(ders())
+    assistant, llm = make_assistant(repo)
+    sonuc = assistant.evaluate("x")
+    assistant.draft_decline(sonuc.parse.commitment, sonuc.conflicts, sonuc.suggestions)
+    assert "Salı 16:00" in llm.decline_inputs[0]
+
+
+def test_oneri_yoksa_modele_bos_zaman_yok_denir(repo):
+    repo.add(ders())
+    assistant, llm = make_assistant(repo)
+    sonuc = assistant.evaluate("x")
+    assistant.draft_decline(sonuc.parse.commitment, sonuc.conflicts)
+    assert "Önerilebilecek boş zaman: yok" in llm.decline_inputs[0]
